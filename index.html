@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gravity Simulation</title>
+<style>
+    body {
+        margin: 0;
+        background: #0f172a;
+        font-family: Arial, sans-serif;
+        overflow: hidden;
+        color: #e2e8f0;
+    }
+    canvas {
+        display: block;
+        background: #1e293b;
+    }
+    #info {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        background: rgba(15, 23, 42, 0.8);
+        padding: 12px 16px;
+        border-radius: 8px;
+        border: 1px solid #334155;
+    }
+    #info h3 { margin: 0 0 8px 0; color: #60a5fa; }
+    #info p { margin: 4px 0; font-size: 14px; }
+    button {
+        background: #3b82f6;
+        color: white;
+        border: none;
+        padding: 6px 12px;
+        border-radius: 4px;
+        cursor: pointer;
+        margin-top: 8px;
+    }
+    button:hover { background: #2563eb; }
+</style>
+</head>
+<body>
+<div id="info">
+    <h3>Gravity Simulation</h3>
+    <p><b>Click:</b> Add ball</p>
+    <p><b>Drag:</b> Fling ball</p>
+    <p>Balls: <span id="count">0</span></p>
+    <button onclick="clearBalls()">Clear All</button>
+</div>
+<canvas id="canvas"></canvas>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const countSpan = document.getElementById('count');
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// Physics constants
+const GRAVITY = 0.5;        // acceleration per frame
+const DAMPING = 0.8;        // energy lost on bounce, 1 = no loss
+const FRICTION = 0.99;      // air resistance
+const BALL_RADIUS = 15;
+
+let balls = [];
+let isDragging = false;
+let dragStart = {x: 0, y: 0};
+let dragBall = null;
+
+class Ball {
+    constructor(x, y, vx = 0, vy = 0) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.radius = BALL_RADIUS;
+        this.color = `hsl(${Math.random() * 360}, 70%, 60%)`;
+    }
+
+    update() {
+        // Apply gravity
+        this.vy += GRAVITY;
+
+        // Apply friction
+        this.vx *= FRICTION;
+        this.vy *= FRICTION;
+
+        // Update position
+        this.x += this.vx;
+        this.y += this.vy;
+
+        // Collision with walls
+        if (this.x + this.radius > canvas.width) {
+            this.x = canvas.width - this.radius;
+            this.vx *= -DAMPING;
+        }
+        if (this.x - this.radius < 0) {
+            this.x = this.radius;
+            this.vx *= -DAMPING;
+        }
+        if (this.y + this.radius > canvas.height) {
+            this.y = canvas.height - this.radius;
+            this.vy *= -DAMPING;
+            // Stop tiny bounces
+            if (Math.abs(this.vy) < 1) this.vy = 0;
+        }
+        if (this.y - this.radius < 0) {
+            this.y = this.radius;
+            this.vy *= -DAMPING;
+        }
+    }
+
+    draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = this.color;
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+}
+
+function animate() {
+    // Clear with slight trail effect
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.3)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Update and draw all balls
+    balls.forEach(ball => {
+        ball.update();
+        ball.draw();
+    });
+
+    // Draw drag line
+    if (isDragging && dragBall) {
+        ctx.beginPath();
+        ctx.moveTo(dragBall.x, dragBall.y);
+        ctx.lineTo(dragStart.x, dragStart.y);
+        ctx.strokeStyle = '#60a5fa';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+
+    countSpan.textContent = balls.length;
+    requestAnimationFrame(animate);
+}
+
+function addBall(x, y, vx = 0, vy = 0) {
+    balls.push(new Ball(x, y, vx, vy));
+}
+
+function clearBalls() {
+    balls = [];
+}
+
+// Mouse events
+canvas.addEventListener('mousedown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    // Check if clicking existing ball
+    dragBall = balls.find(ball => {
+        const dx = x - ball.x;
+        const dy = y - ball.y;
+        return Math.sqrt(dx*dx + dy*dy) < ball.radius;
+    });
+
+    if (dragBall) {
+        isDragging = true;
+        dragStart = {x: x, y: y};
+        dragBall.vx = 0;
+        dragBall.vy = 0;
+    } else {
+        addBall(x, y);
+    }
+});
+
+canvas.addEventListener('mousemove', (e) => {
+    if (isDragging) {
+        const rect = canvas.getBoundingClientRect();
+        dragStart.x = e.clientX - rect.left;
+        dragStart.y = e.clientY - rect.top;
+    }
+});
+
+canvas.addEventListener('mouseup', (e) => {
+    if (isDragging && dragBall) {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        // Fling velocity = drag distance / 10
+        dragBall.vx = (dragBall.x - x) / 5;
+        dragBall.vy = (dragBall.y - y) / 5;
+    }
+    isDragging = false;
+    dragBall = null;
+});
+
+// Handle resize
+window.addEventListener('resize', () => {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+});
+
+// Start with 1 ball
+addBall(canvas.width / 2, 100);
+animate();
+</script>
+</body>
+  </html>
